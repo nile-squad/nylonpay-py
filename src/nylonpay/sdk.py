@@ -51,6 +51,7 @@ from .types import (
     AfterHookInput,
     BuyAirtimeInput,
     CollectPaymentInput,
+    CollectSms,
     CreateInvoiceInput,
     GetStatusInput,
     GetTransactionInput,
@@ -79,6 +80,9 @@ from .wire import from_wire, to_wire
 # ---------------------------------------------------------------------------
 
 UUID_REGEX = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+
+#: One SMS: the longest custom text we send for a collection.
+SMS_MESSAGE_MAX_LENGTH = 160
 
 
 def _generate_reference() -> str:
@@ -148,6 +152,38 @@ def _validate_sandbox_prompt(prompt: Any) -> None:
         _throw_validation('prompt must be "pin"')
 
 
+def _utf16_length(text: str) -> int:
+    """Length in UTF-16 code units, the way JavaScript's ``String.length`` counts.
+
+    The SMS length rule counts like the TypeScript SDK and the backend do, so an
+    emoji counts as two and every SDK accepts exactly the same texts.
+    """
+    return len(text.encode("utf-16-le", errors="surrogatepass")) // 2
+
+
+def _normalize_sms(sms: CollectSms | None) -> CollectSms | None:
+    """Validate the optional custom SMS and return it trimmed, or *None* when absent.
+
+    The length rule counts the trimmed text, so the wire carries exactly what
+    was counted. Also covers plain-dict callers and ``before*`` hook mutations.
+    """
+    if sms is None:
+        return None
+    raw_message = getattr(sms, "message", None)
+    message = raw_message.strip() if isinstance(raw_message, str) else ""
+    if not message:
+        _throw_validation(
+            "sms.message cannot be empty. "
+            f"Write the text to send, up to {SMS_MESSAGE_MAX_LENGTH} characters."
+        )
+    if _utf16_length(message) > SMS_MESSAGE_MAX_LENGTH:
+        _throw_validation(
+            "sms.message is too long for one SMS. "
+            f"Use {SMS_MESSAGE_MAX_LENGTH} characters or fewer."
+        )
+    return CollectSms(message=message)
+
+
 def _prepare_collect_payload(input: CollectPaymentInput) -> CollectPaymentInput:
     """Full validate + normalize + resolve reference for a collection.
 
@@ -165,9 +201,10 @@ def _prepare_collect_payload(input: CollectPaymentInput) -> CollectPaymentInput:
     _validate_non_empty(input.description, "description")
     if input.method == "bank" and not input.bank:
         _throw_validation('bank details are required when method is "bank"')
+    sms = _normalize_sms(input.sms)
 
     normalized_customer = dataclasses.replace(input.customer, phone_number=normalized_phone)
-    return dataclasses.replace(input, reference=reference, customer=normalized_customer)
+    return dataclasses.replace(input, reference=reference, customer=normalized_customer, sms=sms)
 
 
 def _prepare_payout_payload(input: MakePayoutInput) -> MakePayoutInput:

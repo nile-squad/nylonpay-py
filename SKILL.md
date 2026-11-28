@@ -127,6 +127,11 @@ if not is_valid:
 
 - Use the raw, unparsed body for `verify_webhook_signature`.
 - Card payments only via hosted `create_invoice` (read `.payment_link`).
+- `sms={"message": ...}` on `collect_payment` or `collect_payment_and_resolve`
+  sends your own text to the payer when the payment succeeds. The text is 1 to 160
+  characters after trimming, else a validation error. Each SMS costs 50 UGX from
+  the main UGX wallet; with a short wallet the SMS is skipped and nothing is
+  charged. Sandbox payments never send.
 - Idempotency: pass a stable UUID `reference` you own, or omit it for an
   auto-generated UUID v4. Non-UUID values raise a validation error.
 - Field names are snake_case (`phone_number`, `api_key`, `payment_link`).

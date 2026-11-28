@@ -547,6 +547,79 @@ def test_invalid_prompt_throws_before_network(captured):
         client.close()
 
 
+# sms (custom text on success) --------------------------------------------------
+
+
+def test_collect_payment_forwards_trimmed_sms_on_wire(captured):
+    sdk, client, cap = _make_sdk(_default_handler)
+    try:
+        sdk.collect_payment(
+            **_collect_input(sms={"message": "  Thanks. Your loan balance is UGX 40,000.  "})
+        )
+        assert cap["body"]["payload"]["sms"] == {
+            "message": "Thanks. Your loan balance is UGX 40,000."
+        }
+    finally:
+        client.close()
+
+
+def test_omitted_sms_is_absent_from_wire(captured):
+    sdk, client, cap = _make_sdk(_default_handler)
+    try:
+        sdk.collect_payment(**_collect_input())
+        assert "sms" not in cap["body"]["payload"]
+    finally:
+        client.close()
+
+
+def test_sms_message_of_160_characters_is_accepted(captured):
+    sdk, client, cap = _make_sdk(_default_handler)
+    try:
+        sdk.collect_payment(**_collect_input(sms={"message": "a" * 160}))
+        assert len(cap["body"]["payload"]["sms"]["message"]) == 160
+    finally:
+        client.close()
+
+
+def test_sms_message_length_counts_emoji_as_two(captured):
+    sdk, client, cap = _make_sdk(_default_handler)
+    try:
+        sdk.collect_payment(**_collect_input(sms={"message": "\U0001f600" * 80}))
+        assert cap["body"]["payload"]["sms"]["message"] == "\U0001f600" * 80
+        cap.clear()
+        with pytest.raises(SdkException) as exc:
+            sdk.collect_payment(**_collect_input(sms={"message": "\U0001f600" * 81}))
+        assert "sms.message is too long for one SMS" in str(exc.value)
+        assert "body" not in cap
+    finally:
+        client.close()
+
+
+def test_empty_sms_message_throws_before_network(captured):
+    sdk, client, cap = _make_sdk(_default_handler)
+    try:
+        for message in ("", "   "):
+            with pytest.raises(SdkException) as exc:
+                sdk.collect_payment(**_collect_input(sms={"message": message}))
+            assert exc.value.category == "validation"
+            assert "sms.message cannot be empty" in str(exc.value)
+        assert "body" not in cap
+    finally:
+        client.close()
+
+
+def test_sms_message_over_160_characters_throws_before_network(captured):
+    sdk, client, cap = _make_sdk(_default_handler)
+    try:
+        with pytest.raises(SdkException) as exc:
+            sdk.collect_payment(**_collect_input(sms={"message": "a" * 161}))
+        assert exc.value.category == "validation"
+        assert "sms.message is too long for one SMS" in str(exc.value)
+        assert "body" not in cap
+    finally:
+        client.close()
+
+
 def _utility_handler(req, cap):
     body = cap.get("body") or {}
     payload = body.get("payload", {})

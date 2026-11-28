@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `sms={"message": ...}` on `collect_payment` and `collect_payment_and_resolve` sends your own text to the payer when the payment succeeds. The text is 1 to 160 characters after trimming, else a `validation` error. Each SMS costs 50 UGX from your main UGX wallet. If the wallet is short or SMS is unavailable for your account, the SMS is skipped and nothing is charged. With SMS Notifications on, your text replaces the standard success SMS. Sandbox payments never send. New exported type `CollectSms`.
+
 ## 0.7.0
 
 Upgrading from 0.6.2.

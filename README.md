@@ -129,6 +129,26 @@ if result.is_ok:
     print("Paid:", result.value.reference)
 ```
 
+### Send your own text to the payer
+
+Add `sms` to `collect_payment` or `collect_payment_and_resolve` to send the payer your own SMS when the payment succeeds. Like `customer`, `sms` accepts a plain dict.
+
+```python
+payment = nylonpay.collect_payment(
+    amount=10000,
+    currency="UGX",
+    customer={"name": "Jane", "phone_number": "+256700000000"},
+    description="Loan repayment",
+    sms={"message": "Thanks. Your loan balance is UGX 40,000."},
+)
+```
+
+- `sms["message"]` is 1 to 160 characters after trimming, so it fits one SMS. An empty or longer text raises `SdkException` with category `validation` before anything is sent.
+- The SMS goes out when the payment succeeds. A failed payment sends nothing.
+- Each SMS costs 50 UGX, taken from your main UGX wallet before it is sent. If the wallet is short, or SMS is unavailable for your account, the SMS is skipped and nothing is charged. The payment is never affected.
+- With **SMS Notifications** on, your text replaces the standard success SMS, so the payer gets one SMS per payment.
+- Sandbox payments never send or charge an SMS.
+
 ### make_payout
 
 Send funds to a destination mobile money wallet or bank account. `destination["phone"]` is required on every payout. Returns a `PaymentInstance` with event-driven updates.

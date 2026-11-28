@@ -194,6 +194,23 @@ class BankDetails:
 
 
 @dataclass(frozen=True)
+class CollectSms:
+    """Your own SMS text for the payer, sent when the collection succeeds.
+
+    One SMS per payment, so the text is capped at one SMS (160 characters).
+    """
+
+    #: The text the payer receives, 1 to 160 characters after trimming. Each
+    #: SMS costs 50 UGX from your main UGX wallet before it is sent. If the
+    #: wallet is short or SMS is unavailable for your account, the SMS is
+    #: skipped, nothing is charged, and the collection is unaffected. A failed
+    #: collection sends nothing. With "SMS Notifications" on, this text
+    #: replaces the standard success SMS. Sandbox collections never send or
+    #: charge.
+    message: str
+
+
+@dataclass(frozen=True)
 class CollectPaymentInput:
     """Input for initiating a collection.
 
@@ -224,6 +241,9 @@ class CollectPaymentInput:
     #: above that if you set one.
     #: Serialized to the wire as ``prompt``.
     prompt: SandboxPrompt | None = None
+    #: Your own SMS to the payer when the collection succeeds. See
+    #: :class:`CollectSms` for the cost and when it is skipped.
+    sms: CollectSms | None = None
 
 
 @dataclass(frozen=True)
