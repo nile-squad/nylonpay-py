@@ -17,7 +17,7 @@ _DIAL_BY_CURRENCY = {
     "RWF": "250",
     "TZS": "255",
     "UGX": "256",
-    "XAF": "237",
+    "XAF": "242",
     "ZMW": "260",
 }
 
@@ -30,8 +30,10 @@ def normalize_phone(phone: str, currency: str = "UGX") -> str:
 
     Strips whitespace and leading ``+``. A 10-digit number starting with
     ``0`` takes that currency's dial code (UGX 256, KES 254, TZS 255,
-    RWF 250, CDF 243, ZMW 260, XAF 237), and so does a 9-digit local
-    number typed without its ``0``. Unknown currency uses 256.
+    RWF 250, CDF 243, ZMW 260, XAF 242), and so does a 9-digit local
+    number typed without its ``0``. A Republic of Congo number keeps its
+    leading ``0``: the local ``06 123 4567`` is 9 digits, so it becomes
+    ``242061234567``. Unknown currency uses 256.
     International numbers already carrying a calling code pass through.
     Pure function, transforms but never rejects; pair with
     ``is_valid_phone_format`` for validation.
@@ -42,7 +44,8 @@ def normalize_phone(phone: str, currency: str = "UGX") -> str:
     if normalized.startswith("0") and len(normalized) == 10:
         normalized = f"{dial}{normalized[1:]}"
     elif _NATIONAL_NUMBER.fullmatch(normalized):
-        # A local number typed without its 0; every market uses 9 digits.
+        # A 9-digit local number: typed without its 0, or a Republic of
+        # Congo number, whose 0 stays. Every market uses 9 digits.
         normalized = f"{dial}{normalized}"
     return normalized
 

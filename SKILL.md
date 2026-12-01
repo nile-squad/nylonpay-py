@@ -48,7 +48,7 @@ nylonpay = create_nylon_pay(
   `*_and_resolve` calls can wait about 2 minutes with `prompt`, so raise
   `max_poll_duration_ms` above that if you cap polling.
 - Amounts are integers in the currency's smallest tracked unit (for example `10000`).
-- Supported currencies: `USD`, `EUR`, `GBP`, `KES`, `UGX`, `TZS`, `RWF`, `CDF`.
+- Supported currencies: `USD`, `EUR`, `GBP`, `KES`, `UGX`, `TZS`, `RWF`, `CDF`, `XAF`.
 - Nested inputs (`customer`, `destination`, `items`) accept plain dicts.
 
 ## Result type, read before writing any call

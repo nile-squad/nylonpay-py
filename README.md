@@ -205,10 +205,12 @@ If both are set, `test_outcome` wins. With neither, the sandbox decides on its o
 
 - **`pending`**, Payout accepted and queued for processing
 - **`processing`**, Payout is being processed
-- **`on_hold`**, Payout waiting on review. Polling continues and it finishes on its own as `successful`, `failed`, or `cancelled`. From a `KES`, `TZS`, `RWF`, or `CDF` wallet it also waits for you to confirm the exchange rate on the dashboard; with no answer within 24 hours it ends `cancelled` and the money returns to your wallet.
+- **`on_hold`**, Payout waiting on review. Polling continues and it finishes on its own as `successful`, `failed`, or `cancelled`.
 - **`successful`**, Payout completed; funds sent to destination
 - **`failed`**, Payout failed; funds refunded to merchant account
 - **`cancelled`**, Payout was cancelled by the merchant
+
+A mobile money payout from a `KES`, `TZS`, `RWF`, `CDF`, or `XAF` wallet goes to a number in that wallet's own country. The SDK refuses a number from another country with the `account` reason; send those from the dashboard, where you confirm the exchange rate.
 
 **Polling and webhooks:** Monitor payout progress by:
 1. Subscribing to `"processing"` events (covers `pending`, `processing`, and `on_hold` states)
@@ -283,7 +285,9 @@ Phone numbers are normalized automatically. Uganda local `0700000000` becomes
 `256700000000`. Kenya `+254 710 000 000` stays `254710000000`. Local `0…`
 numbers take the payment currency's dial code, and so does a 9-digit local
 number typed without its `0` (`712345678` with `TZS` becomes `255712345678`).
-`verify_phone` has no currency, so a local number is treated as Uganda.
+A Republic of Congo number keeps its `0` (`061234567` with `XAF` becomes
+`242061234567`). `verify_phone` has no currency, so a local number is treated
+as Uganda.
 
 ### create_invoice
 
@@ -346,7 +350,7 @@ The verification checks authenticity and freshness. Pass `tolerance_seconds=0` t
 | `cancelled` | Transaction was cancelled |
 | `error` | Network or server error |
 
-A payout on `on_hold` is waiting on review and completes on its own. From a `KES`, `TZS`, `RWF`, or `CDF` wallet it also waits for you to confirm the exchange rate on the dashboard; with no answer within 24 hours it ends `cancelled` and the money returns to your wallet. Polling continues automatically; read `transaction?.status_text` for the review sentence.
+A payout on `on_hold` is waiting on review and completes on its own. Polling continues automatically; read `transaction?.status_text` for the review sentence.
 
 ```python
 def on_success(data):
@@ -479,7 +483,7 @@ Available hooks: `before_collect`, `after_collect`, `before_payout`, `after_payo
 
 ## Supported Currencies
 
-`USD`, `EUR`, `GBP`, `KES`, `UGX`, `TZS`, `RWF`, `CDF`
+`USD`, `EUR`, `GBP`, `KES`, `UGX`, `TZS`, `RWF`, `CDF`, `XAF`
 
 ## Links
 
