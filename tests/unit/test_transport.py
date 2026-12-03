@@ -346,6 +346,26 @@ def test_oversized_response_rejected_without_content_length():
         transport_module._MAX_RESPONSE_BYTES = original_cap
 
 
+def test_a_200_that_is_not_json_is_a_bad_response_not_an_exception():
+    calls = []
+
+    def handler(_request):
+        calls.append(1)
+        return httpx.Response(200, content=b"<html>Bad gateway page</html>")
+
+    t, client, _ = _build_transport(handler, max_retries=3)
+    try:
+        result = t["send"]({"action": "collect-payment", "payload": {"amount": 1000}})
+    finally:
+        client.close()
+
+    assert result.is_err
+    error = parse_error(result.error)
+    assert error.reason == "INTERNAL"
+    assert error.retryable is False
+    assert len(calls) == 1
+
+
 def test_response_under_the_cap_still_succeeds():
     data = {"ok": True}
 

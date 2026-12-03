@@ -325,8 +325,11 @@ def create_transport(config: dict[str, Any]) -> dict[str, Any]:
                     sdk_error = _build_http_error(message=error_message, status_code=status_code)
                     return _error_result(sdk_error)
 
-                # Status 200, parse response body
-                response_body = json.loads(raw_body)
+                # Status 200, parse response body. Nylon answered, so a body that is
+                # not JSON is a bad response: never raised, never retried (the request
+                # may already have been acted on), never "unreachable".
+                parsed_body = Result.try_(lambda: json.loads(raw_body))
+                response_body = parsed_body.value if parsed_body.is_ok else None
 
                 if not isinstance(response_body, dict) or "status" not in response_body:
                     return _error_result(

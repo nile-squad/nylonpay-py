@@ -81,6 +81,8 @@ FailureCode = Literal[
     "internal_error",
     "limit_exceeded",
     "cancelled",
+    "pin_invalid",
+    "prompt_expired",
 ]
 
 FAILURE_CODES = (
@@ -91,6 +93,8 @@ FAILURE_CODES = (
     "internal_error",
     "limit_exceeded",
     "cancelled",
+    "pin_invalid",
+    "prompt_expired",
 )
 
 SANDBOX_TEST_OUTCOMES = ("success", "fail", *FAILURE_CODES)
@@ -105,6 +109,8 @@ SandboxTestOutcome = Literal[
     "internal_error",
     "limit_exceeded",
     "cancelled",
+    "pin_invalid",
+    "prompt_expired",
 ]
 
 # Sandbox-only customer PIN gate. Keep identical to the backend sandbox prompt values.

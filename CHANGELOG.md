@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
+
+Upgrading from 0.7.0.
 
 ### Added
 
@@ -8,6 +10,12 @@
 - `"XAF"` in `Currency` for the Republic of Congo, on MTN and Airtel. Amounts are whole francs. `XAF` has no Nylon minimum, the same as `KES`, `TZS`, `RWF` and `CDF`.
 
 ### Fixed
+
+- `py.typed` now ships inside the package, so type checkers read the SDK's types. It sat outside the package folder and was missing from the wheel.
+- Keys in your `metadata` are sent exactly as you wrote them. `order_id` used to arrive as `orderId`, here and in the webhook that came back.
+- A `200` answer that is not valid JSON is now an `INTERNAL` error after one try, with `retryable=False`. Before, `send` raised `JSONDecodeError`.
+- `test_outcome` accepts `pin_invalid` and `prompt_expired`, the two sandbox outcomes the server already accepted. `FAILURE_CODES` and `SANDBOX_TEST_OUTCOMES` list them, so a transaction that failed with either now has a code your types know.
+- `collect_payment_and_resolve` with `sms` now sends the text. The server ignored it before (needs the matching Nylon Pay server release).
 
 - `normalize_phone` gives a local `XAF` number the Republic of Congo dial code `242` and keeps its leading `0`: `06 123 4567` becomes `242061234567`. `+242 06 123 4567` passes through as `242061234567`.
 

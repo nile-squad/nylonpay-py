@@ -88,6 +88,36 @@ def test_to_wire_passthrough_non_dict():
     assert to_wire(None) is None
 
 
+def test_to_wire_leaves_metadata_keys_exactly_as_the_merchant_wrote_them():
+    # Spec invariant 7: the SDK never modifies merchant metadata. Renaming
+    # order_id to orderId would change what the merchant reads back.
+    payload = {
+        "phone_number": "256700000001",
+        "metadata": {"order_id": "42", "customerName": "Ada", "already-kebab": "x"},
+    }
+    assert to_wire(payload) == {
+        "phoneNumber": "256700000001",
+        "metadata": {"order_id": "42", "customerName": "Ada", "already-kebab": "x"},
+    }
+
+
+def test_to_wire_leaves_metadata_alone_inside_a_dataclass_too():
+    inp = CollectPaymentInput(
+        amount=1000,
+        currency="UGX",
+        customer=Customer(name="Ada", phone_number="256700000001"),
+        description="Order",
+        metadata={"order_id": "42"},
+    )
+    wire = to_wire(inp)
+    assert wire["metadata"] == {"order_id": "42"}
+    assert wire["customer"]["phoneNumber"] == "256700000001"
+
+
+def test_to_wire_still_converts_every_other_nested_dict():
+    assert to_wire({"extra_info": {"some_key": 1}}) == {"extraInfo": {"someKey": 1}}
+
+
 # from_wire --------------------------------------------------------------------
 
 

@@ -20,6 +20,9 @@ from typing import Any, get_type_hints
 
 _CAMEL_RE = re.compile(r"([A-Z])")
 
+# The one field whose keys belong to the merchant and are never renamed.
+_VERBATIM_KEY = "metadata"
+
 
 def snake_to_camel(s: str) -> str:
     """Convert snake_case to camelCase.
@@ -43,12 +46,20 @@ def to_wire(obj: Any) -> Any:
 
     Recursively converts nested dataclasses and dicts. Lists are processed
     element-by-element. Non-dataclass, non-dict values pass through unchanged.
+
+    The merchant's ``metadata`` is the exception: its keys are theirs, so it
+    goes out exactly as given (spec invariant 7). Converting them would turn
+    ``order_id`` into ``orderId`` on the way out and in the webhook that comes back.
     """
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
         return to_wire(dataclasses.asdict(obj))
 
     if isinstance(obj, dict):
-        return {snake_to_camel(k): to_wire(v) for k, v in obj.items() if v is not None}
+        return {
+            snake_to_camel(k): v if k == _VERBATIM_KEY and isinstance(v, dict) else to_wire(v)
+            for k, v in obj.items()
+            if v is not None
+        }
 
     if isinstance(obj, list):
         return [to_wire(item) for item in obj]
