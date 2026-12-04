@@ -336,7 +336,7 @@ is_valid = nylonpay.verify_webhook_signature(
 )
 ```
 
-The verification checks authenticity and freshness. Pass `tolerance_seconds=0` to disable the freshness check. Returns `True` only when both checks pass. Never raises.
+The verification checks authenticity and freshness. A `tolerance_seconds` of `0` means zero tolerance (maximum strictness), not "off"; pass `tolerance_seconds=DISABLE_FRESHNESS_CHECK` to opt out of the freshness check. Returns `True` only when both checks pass. Never raises.
 
 ## PaymentInstance Events
 

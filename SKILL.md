@@ -112,16 +112,21 @@ Verify on the **raw request body** before trusting any webhook:
 
 ```python
 import os
-from nylonpay import verify_webhook_signature
+from nylonpay import VerifyWebhookInput, verify_webhook_signature
 
 is_valid = verify_webhook_signature(
-    payload=raw_body,  # bytes/str, not re-serialized JSON
-    signature=request.headers.get("x-nylon-signature"),
-    secret=os.environ["NYLONPAY_WEBHOOK_SECRET"],
+    VerifyWebhookInput(
+        payload=raw_body,  # bytes/str, not re-serialized JSON
+        signature=request.headers.get("x-nylon-signature"),
+        secret=os.environ["NYLONPAY_WEBHOOK_SECRET"],
+    )
 )
 if not is_valid:
     return Response(status_code=401)
 ```
+
+The standalone function takes one `VerifyWebhookInput`. The keyword-argument
+form is the client method: `nylonpay.verify_webhook_signature(payload=..., signature=..., secret=...)`.
 
 ## Gotchas
 
