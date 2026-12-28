@@ -52,6 +52,10 @@ def verify_webhook_signature(input: VerifyWebhookInput) -> bool:
 
     Returns ``True`` only when both checks pass. Never raises.
     """
+    # An empty secret would let anyone sign a webhook that passes
+    if not input.secret:
+        return False
+
     payload_bytes = _decode_payload(input.payload)
     payload_string = payload_bytes.decode("utf-8", errors="replace")
 

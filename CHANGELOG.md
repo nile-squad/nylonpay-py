@@ -12,6 +12,7 @@ Upgrading from 0.8.0.
 ### Fixed
 
 - `verify_webhook_signature` returns `False` when the signature header is missing or holds characters outside ASCII. It raised `TypeError` before.
+- `verify_webhook_signature` returns `False` when `secret` is empty or `None`, so a webhook secret you forgot to set never accepts a webhook.
 - README: the webhook examples say to use your webhook secret, which is separate from your API secret.
 
 ## 0.8.0

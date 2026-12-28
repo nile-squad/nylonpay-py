@@ -57,6 +57,20 @@ def test_wrong_secret_rejected():
     assert verify_webhook_signature(inp) is False
 
 
+def test_empty_or_missing_secret_rejected():
+    body = {"timestamp": str(int(time.time() * 1000)), "event": "collection.completed"}
+    signed_with_nothing = _make_input(body, secret="")
+    assert verify_webhook_signature(signed_with_nothing) is False
+
+    # os.environ.get returns None when the variable is not set
+    no_secret = VerifyWebhookInput(
+        payload=signed_with_nothing.payload,
+        signature=signed_with_nothing.signature,
+        secret=None,  # type: ignore[arg-type]
+    )
+    assert verify_webhook_signature(no_secret) is False
+
+
 def test_malformed_signature_no_throw():
     body = {"timestamp": str(int(time.time() * 1000))}
     inp = VerifyWebhookInput(payload=json.dumps(body), signature="not-hex!!!", secret=SECRET)
