@@ -15,6 +15,8 @@ Requires Python 3.10+.
 ## Quick Start
 
 ```python
+import uuid
+
 from nylonpay import create_nylon_pay
 
 def on_error(error):
@@ -22,8 +24,8 @@ def on_error(error):
         pause_payment_attempts(error.message)
 
 nylonpay = create_nylon_pay(
-    api_key="npk_test_...",
-    api_secret="nps_test_...",
+    api_key="npk_...",
+    api_secret="nps_...",
     on_error=on_error,
 )
 
@@ -32,7 +34,7 @@ payment = nylonpay.collect_payment(
     currency="UGX",
     customer={"name": "Jane", "phone_number": "+256700000000"},
     description="Order #1234",
-    reference="550e8400-e29b-41d4-a716-446655440000",  # optional; omit to auto-generate a UUID v4
+    reference=str(uuid.uuid4()),  # one per payment. Save it with the order
 )
 
 def on_success(data):
@@ -53,8 +55,8 @@ if tx is not None:
 
 Create the SDK instance with `create_nylon_pay()`. All options are keyword arguments.
 
-Your API key determines the mode: use `npk_test_...` for test mode and
-`npk_live_...` for production.
+Your API key determines the mode: use `npk_...` for test mode and
+`npk_...` for production.
 
 | Field | Required | Default | Description |
 |---|---|---|---|
@@ -74,8 +76,8 @@ Your API key determines the mode: use `npk_test_...` for test mode and
 
 ```python
 nylonpay = create_nylon_pay(
-    api_key="npk_test_...",
-    api_secret="nps_test_...",
+    api_key="npk_...",
+    api_secret="nps_...",
     timeout_ms=15000,
     max_retries=5,
 )
@@ -92,13 +94,15 @@ All operations accept keyword arguments. Nested types (`customer`, `destination`
 Initiate a payment collection. Returns a `PaymentInstance` with event-driven updates.
 
 ```python
+import uuid
+
 payment = nylonpay.collect_payment(
     amount=10000,
     currency="UGX",
     customer={"name": "Jane", "phone_number": "+256700000000"},
     description="Order #1234",
     method="mobileMoney",
-    reference="550e8400-e29b-41d4-a716-446655440000",
+    reference=str(uuid.uuid4()),  # one per payment. Save it with the order
 )
 
 def on_success(data):
@@ -308,16 +312,17 @@ if result.is_ok:
 
 ### verify_webhook_signature
 
-Verify incoming webhook payloads before processing. Operates on raw payload bytes or string, never re-serialize parsed JSON, which would alter the signed content.
+Verify incoming webhook payloads before processing. Operates on raw payload bytes or string, never re-serialize parsed JSON, which would alter the signed content. Pass the value of the `x-nylon-signature-v2` header, or of `x-nylon-signature`. Use your webhook secret, which is separate from your API secret.
 
 ```python
+import os
 from nylonpay import VerifyWebhookInput, verify_webhook_signature
 
 is_valid = verify_webhook_signature(
     VerifyWebhookInput(
         payload=raw_payload_bytes,
         signature=signature_header,
-        secret="nps_...",
+        secret=os.environ["NYLONPAY_WEBHOOK_SECRET"],
     )
 )
 
@@ -332,11 +337,61 @@ The standalone function takes a single `VerifyWebhookInput`. The client method i
 is_valid = nylonpay.verify_webhook_signature(
     payload=raw_payload_bytes,
     signature=signature_header,
-    secret="nps_...",
+    secret=os.environ["NYLONPAY_WEBHOOK_SECRET"],
 )
 ```
 
 The verification checks authenticity and freshness. A `tolerance_seconds` of `0` means zero tolerance (maximum strictness), not "off"; pass `tolerance_seconds=DISABLE_FRESHNESS_CHECK` to opt out of the freshness check. Returns `True` only when both checks pass. Never raises.
+
+## Metrics
+
+Read your balances and totals from your own system: the same figures as the
+balance card on your dashboard. Metrics have their own client and their own kind
+of key. Create the key under **API Settings** on your dashboard, with the type
+**Metrics (read only)**. Owners and admins can create one, and it is a live key.
+
+```python
+import os
+from nylonpay import create_nylon_metrics
+
+metrics = create_nylon_metrics(
+    api_key=os.environ["NYLONPAY_METRICS_KEY"],
+    api_secret=os.environ["NYLONPAY_METRICS_SECRET"],
+)
+
+result = metrics.get_metrics()
+
+if result.is_ok:
+    for wallet in result.value.wallets:
+        print(wallet.currency, wallet.balance)
+```
+
+**Read once every 5 minutes.** The limit is shared by every metrics key of your
+business. A request inside that time fails with the reason `RATE_LIMIT`, and the
+message says how long to wait. Save the answer and show it from your own system
+in between.
+
+Each wallet carries:
+
+| Field | Description |
+|---|---|
+| `country`, `currency` | Which wallet this is |
+| `balance` | The balance your dashboard shows for the wallet |
+| `net_collected` | What came in, less the fees you paid on it |
+| `net_paid_out` | What went out in payouts, with their fees |
+| `net_withdrawn` | What you withdrew, with its fees |
+| `fees_paid` | Every Nylon Pay fee on the wallet |
+| `average_processing_time_ms` | `all`, `successful` and `failed`, in milliseconds. `None` while no payment has finished that way |
+| `monthly_limit` | `limit`, `used`, `reached` and `resets_at`. `None` on a wallet with no monthly limit |
+| `accounts` | The accounts under the wallet: `id`, `name`, `status`, `currency`, `balance` |
+
+Amounts are decimal text in the wallet's own currency, for example `"1250000"` or
+`"18.75"`; `decimal.Decimal(wallet.balance)` reads one exactly. The totals cover
+the life of the wallet. `read_at` on the answer is when the figures were read.
+
+`create_nylon_metrics` takes `api_key`, `api_secret`, `base_url`, `timeout_ms`,
+`http_client` and `on_error`, with the same defaults as `create_nylon_pay`.
+`get_metrics` sends one request and reports the outcome.
 
 ## PaymentInstance Events
 
@@ -379,8 +434,8 @@ else:
 
 ```python
 nylonpay = create_nylon_pay(
-    api_key="npk_test_...",
-    api_secret="nps_test_...",
+    api_key="npk_...",
+    api_secret="nps_...",
     on_delayed="return",
 )
 
@@ -431,17 +486,20 @@ except SdkException as e:
 
 ### Error Categories
 
-| Category | Description | Retryable |
+`retryable` is `True` when the request got no answer from Nylon Pay. Send the same
+`reference` when you retry a payment, so one that went through is not paid twice.
+
+| Category | Description | `retryable` |
 |---|---|---|
 | `auth` | Invalid credentials | No |
 | `validation` | Invalid input | No |
 | `limit` | Account limit exceeded | No |
-| `rate_limit` | Rate limited | Yes |
+| `rate_limit` | Too many requests: wait for the time in the message | No |
 | `account` | Account issue (suspended, etc.) | No |
 | `provider` | Provider rejected the transaction | No |
 | `duplicate` | Reference already used | No |
 | `not_found` | Resource not found | No |
-| `internal` | Server error | Varies |
+| `internal` | Server error | No |
 | `network` | Network error | Yes |
 | `timeout` | Request timed out | Yes |
 
@@ -473,8 +531,8 @@ hooks = SdkHooks(
 )
 
 nylonpay = create_nylon_pay(
-    api_key="npk_test_...",
-    api_secret="nps_test_...",
+    api_key="npk_...",
+    api_secret="nps_...",
     hooks=hooks,
 )
 ```

@@ -398,11 +398,12 @@ class VerifyWebhookInput:
     """Input for verifying a webhook signature.
 
     Operates on raw payload bytes to avoid re-serialization altering
-    the signed content.
+    the signed content. ``signature`` is the header as your framework hands
+    it over: ``None`` when it is missing, and then the check returns ``False``.
     """
 
     payload: str | bytes
-    signature: str
+    signature: str | None
     secret: str
     tolerance_seconds: int | None = None
 

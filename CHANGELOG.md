@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+Upgrading from 0.8.0.
+
+### Added
+
+- `create_nylon_metrics(api_key=..., api_secret=...)` returns a client with one operation, `get_metrics()`: every wallet in your business with its balance, totals, average processing times, monthly limit and accounts, the same figures as the balance card on your dashboard. It takes a key of the type **Metrics (read only)**, created under API Settings. Nylon Pay answers once every 5 minutes for each business; sooner returns `RATE_LIMIT`. Amounts are decimal strings. New exported types: `NylonMetrics`, `NylonMetricsConfig`, `MerchantMetrics`, `WalletMetrics`, `AccountBalance`, `MonthlyLimit` and `AverageProcessingTime`.
+- `verify_webhook_signature` accepts the longer HMAC-SHA-512 signature (128 lowercase hex characters) that every webhook carries in `x-nylon-signature-v2`, beside the one in `x-nylon-signature`.
+
+### Fixed
+
+- `verify_webhook_signature` returns `False` when the signature header is missing or holds characters outside ASCII. It raised `TypeError` before.
+- README: the webhook examples say to use your webhook secret, which is separate from your API secret.
+
 ## 0.8.0
 
 Upgrading from 0.7.0.

@@ -1,6 +1,6 @@
 ---
 name: nylonpay-py
-description: Use when integrating Nylon Pay into a server-side Python app, collecting payments, sending payouts, checking transaction status, verifying phone numbers, creating hosted invoices, or verifying webhook signatures via the nylonpay-py SDK.
+description: Use when integrating Nylon Pay into a server-side Python app, collecting payments, sending payouts, checking transaction status, verifying phone numbers, creating hosted invoices, reading balances and totals, or verifying webhook signatures via the nylonpay-py SDK.
 ---
 
 # Nylon Pay Python SDK
@@ -27,8 +27,8 @@ def on_error(error):
         pause_payment_attempts(error.message)
 
 nylonpay = create_nylon_pay(
-    api_key="npk_test_...",
-    api_secret="nps_test_...",
+    api_key="npk_...",
+    api_secret="nps_...",
     on_error=on_error,
 )
 ```
@@ -78,6 +78,7 @@ print(result.value.status)
 | Pre-validate phone / get name | `verify_phone` | `Result` |
 | Hosted payment link (cards, Level 2 KYC) | `create_invoice` | `Result` with `.payment_link` |
 | Authenticate webhook | `verify_webhook_signature` | `bool` |
+| Read balances and totals | `get_metrics` on the metrics client | `Result` with `.wallets` |
 
 Prefer `*_and_resolve` for simple request/response flows. Use event-driven
 `PaymentInstance` when you need progressive status updates.
@@ -85,14 +86,15 @@ Prefer `*_and_resolve` for simple request/response flows. Use event-driven
 ## Event-driven flow
 
 ```python
+import uuid
+
 payment = nylonpay.collect_payment(
     amount=10000,
     currency="UGX",
     customer={"name": "Jane", "phone_number": "+256700000000"},
     description="Order #1234",
     method="mobileMoney",
-    # optional; omit to auto-generate a UUID v4
-    reference="550e8400-e29b-41d4-a716-446655440000",
+    reference=str(uuid.uuid4()),  # one per payment. Save it with the order
 )
 
 payment.on("success", lambda data: fulfill_order(data.transaction))
@@ -108,7 +110,8 @@ not complete the request.
 
 ## Webhooks
 
-Verify on the **raw request body** before trusting any webhook:
+Verify on the **raw request body** before trusting any webhook. The signature is
+the value of `x-nylon-signature-v2`, or of `x-nylon-signature`:
 
 ```python
 import os
@@ -117,7 +120,7 @@ from nylonpay import VerifyWebhookInput, verify_webhook_signature
 is_valid = verify_webhook_signature(
     VerifyWebhookInput(
         payload=raw_body,  # bytes/str, not re-serialized JSON
-        signature=request.headers.get("x-nylon-signature"),
+        signature=request.headers.get("x-nylon-signature-v2"),
         secret=os.environ["NYLONPAY_WEBHOOK_SECRET"],
     )
 )
@@ -127,6 +130,33 @@ if not is_valid:
 
 The standalone function takes one `VerifyWebhookInput`. The keyword-argument
 form is the client method: `nylonpay.verify_webhook_signature(payload=..., signature=..., secret=...)`.
+
+## Metrics
+
+Balances and totals come from a separate client with its own kind of key, type
+**Metrics (read only)** under API Settings on the dashboard:
+
+```python
+import os
+from nylonpay import create_nylon_metrics
+
+metrics = create_nylon_metrics(
+    api_key=os.environ["NYLONPAY_METRICS_KEY"],
+    api_secret=os.environ["NYLONPAY_METRICS_SECRET"],
+)
+result = metrics.get_metrics()
+if result.is_ok:
+    save_balances(result.value.wallets, result.value.read_at)
+```
+
+- Live only. A payment key or a sandbox key on this client returns `AUTH`, and so
+  does a metrics key on `create_nylon_pay`.
+- One read every 5 minutes for each business. Sooner returns `RATE_LIMIT`. Read on
+  a schedule, save the answer, and show the saved copy.
+- Amounts are decimal strings such as `"18.75"`. Read them with
+  `decimal.Decimal`; `float()` can lose cents.
+- An account `status` is `"active"` or `"suspended"` today. Treat any other value
+  as not active.
 
 ## Gotchas
 

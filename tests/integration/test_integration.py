@@ -1,4 +1,4 @@
-"""Integration tests for the Nylon Pay SDK (I1-I19).
+"""Integration tests for the Nylon Pay SDK (I1-I22).
 
 These tests run against a real backend — not mocked transport.
 They verify end-to-end contract compliance: real HTTP calls, real server-side
@@ -8,7 +8,9 @@ Requirements:
 - NYLONPAY_API_KEY and NYLONPAY_API_SECRET environment variables
 - NYLONPAY_BASE_URL for local/self-hosted backend (defaults to production)
 - NYLONPAY_TEST_PHONE for a real test phone number (defaults to +256700000000)
-- NYLONPAY_TEST_MODE=live for live-only tests (I15)
+- NYLONPAY_TEST_MODE=live for live-only tests (I15, I21, I22)
+- NYLONPAY_METRICS_KEY and NYLONPAY_METRICS_SECRET for I21 and I22
+- NYLONPAY_REVOKED_API_KEY and NYLONPAY_REVOKED_API_SECRET for I15
 
 Tests are skipped when credentials are not available.
 Each test uses a unique reference and does not depend on execution order.
@@ -17,10 +19,12 @@ Each test uses a unique reference and does not depend on execution order.
 from __future__ import annotations
 
 import os
+from decimal import Decimal
 
 import pytest
 
-from nylonpay import SdkException, create_nylon_pay, parse_error
+from nylonpay import SdkException, create_nylon_metrics, create_nylon_pay, parse_error
+from nylonpay.config import DEFAULT_BASE_URL
 from nylonpay.types import NylonPaySdk
 
 API_KEY = os.environ.get("NYLONPAY_API_KEY", "")
@@ -28,15 +32,24 @@ API_SECRET = os.environ.get("NYLONPAY_API_SECRET", "")
 BASE_URL = os.environ.get("NYLONPAY_BASE_URL", "")
 TEST_PHONE = os.environ.get("NYLONPAY_TEST_PHONE", "+256700000000")
 TEST_MODE = os.environ.get("NYLONPAY_TEST_MODE", "")
+METRICS_KEY = os.environ.get("NYLONPAY_METRICS_KEY", "")
+METRICS_SECRET = os.environ.get("NYLONPAY_METRICS_SECRET", "")
+REVOKED_KEY = os.environ.get("NYLONPAY_REVOKED_API_KEY", "")
+REVOKED_SECRET = os.environ.get("NYLONPAY_REVOKED_API_SECRET", "")
 
 skip_no_credentials = pytest.mark.skipif(
     not API_KEY or not API_SECRET,
     reason="NYLONPAY_API_KEY and NYLONPAY_API_SECRET required for integration tests",
 )
 
-skip_live_only = pytest.mark.skipif(
-    TEST_MODE != "live",
-    reason="NYLONPAY_TEST_MODE=live required for this test",
+skip_no_revoked_key = pytest.mark.skipif(
+    TEST_MODE != "live" or not REVOKED_KEY or not REVOKED_SECRET,
+    reason="NYLONPAY_TEST_MODE=live and a revoked key required for this test",
+)
+
+skip_no_metrics_key = pytest.mark.skipif(
+    TEST_MODE != "live" or not METRICS_KEY or not METRICS_SECRET,
+    reason="NYLONPAY_TEST_MODE=live and a metrics key required for this test",
 )
 
 
@@ -264,21 +277,26 @@ def test_I14b_sub_minimum_payout_amount() -> None:
     assert exc_info.value.category == "validation"
 
 
-@skip_live_only
-@skip_no_credentials
+@skip_no_revoked_key
 def test_I15_revoked_key() -> None:
-    """I15: revoked API key is rejected with auth category (live-only)."""
-    # This test requires a revoked key to be set up in the live environment
-    sdk = _create_sdk()
-    with pytest.raises(SdkException) as exc_info:
-        sdk.collect_payment(
-            amount=5000,
-            currency="UGX",
-            customer={"name": "Test", "phone_number": TEST_PHONE},
-            description="I15 revoked key test",
-            reference=_unique_reference(),
-        )
-    assert exc_info.value.category == "auth"
+    """I15: a revoked API key is refused with the reason AUTH (live-only)."""
+    sdk = create_nylon_pay(
+        api_key=REVOKED_KEY,
+        api_secret=REVOKED_SECRET,
+        base_url=BASE_URL or DEFAULT_BASE_URL,
+        force=True,
+    )
+    payment = sdk.collect_payment(
+        amount=5000,
+        currency="UGX",
+        customer={"name": "Test", "phone_number": TEST_PHONE},
+        description="I15 revoked key test",
+        reference=_unique_reference(),
+    )
+    reasons: list[str | None] = []
+    payment.on("error", lambda data: reasons.append(data.reason))
+    payment.wait()
+    assert reasons == ["AUTH"]
 
 
 @skip_no_credentials
@@ -287,6 +305,7 @@ def test_I16_unknown_key_auth_category() -> None:
     sdk = create_nylon_pay(
         api_key="npk_test_unknown_key_12345",
         api_secret="nps_test_unknown_secret_12345",
+        base_url=BASE_URL or DEFAULT_BASE_URL,
         force=True,
     )
     result = sdk.get_status(reference="any_reference")
@@ -353,3 +372,59 @@ def test_I19_polling_reaches_terminal() -> None:
     # tx is None on failure/cancellation, Transaction on success.
     # We just assert it didn't hang — the wait() returned.
     assert tx is None or tx.id is not None
+
+
+@skip_no_credentials
+def test_I20_sandbox_payment_key_cannot_read_metrics() -> None:
+    """I20: a sandbox payment key on the metrics client returns AUTH."""
+    metrics = create_nylon_metrics(
+        api_key=API_KEY, api_secret=API_SECRET, base_url=BASE_URL or DEFAULT_BASE_URL
+    )
+    result = metrics.get_metrics()
+    assert result.is_err
+    assert parse_error(result.error).reason == "AUTH"
+
+
+@skip_no_metrics_key
+def test_I21_account_balances_add_up_to_the_wallet() -> None:
+    """I21: a metrics key returns wallets whose accounts add up to the balance."""
+    metrics = create_nylon_metrics(
+        api_key=METRICS_KEY, api_secret=METRICS_SECRET, base_url=BASE_URL or DEFAULT_BASE_URL
+    )
+    result = metrics.get_metrics()
+    assert result.is_ok, result.error
+    assert len(result.value.wallets) > 0
+    for wallet in result.value.wallets:
+        accounts_total = sum((Decimal(a.balance) for a in wallet.accounts), Decimal(0))
+        assert accounts_total == Decimal(wallet.balance)
+
+
+@skip_no_metrics_key
+def test_I22_metrics_key_moves_no_money() -> None:
+    """I22: a metrics key is refused with AUTH on collections and payouts."""
+    sdk = create_nylon_pay(
+        api_key=METRICS_KEY,
+        api_secret=METRICS_SECRET,
+        base_url=BASE_URL or DEFAULT_BASE_URL,
+        force=True,
+    )
+    customer = {"name": "Test", "phone_number": TEST_PHONE}
+    collection = sdk.collect_payment_and_resolve(
+        amount=1000, currency="UGX", customer=customer, description="metrics key"
+    )
+    assert collection.is_err
+    assert parse_error(collection.error).reason == "AUTH"
+
+    payout = sdk.make_payout_and_resolve(
+        amount=5000,
+        currency="UGX",
+        customer=customer,
+        destination={
+            "account_holder_name": "Test",
+            "account_number": TEST_PHONE,
+            "phone": TEST_PHONE,
+        },
+        description="metrics key",
+    )
+    assert payout.is_err
+    assert parse_error(payout.error).reason == "AUTH"

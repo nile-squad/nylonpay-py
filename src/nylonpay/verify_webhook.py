@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import time
 from datetime import datetime, timezone
 
@@ -29,13 +30,21 @@ reaching for ``0`` is asking for maximum strictness, and previously got the
 exact opposite (no freshness check at all, silently).
 """
 
+_LOWERCASE_HEX = re.compile(r"[0-9a-f]+")
+
+_HASH_BY_SIGNATURE_LENGTH = {64: hashlib.sha256, 128: hashlib.sha512}
+"""Every webhook carries two signatures of the same body: ``x-nylon-signature-v2``
+(HMAC-SHA512, 128 characters) and ``x-nylon-signature`` (HMAC-SHA256, 64).
+"""
+
 
 def verify_webhook_signature(input: VerifyWebhookInput) -> bool:
     """Verify that a webhook payload was genuinely sent by Nylon Pay.
 
     Two checks, both must pass:
 
-    1. **Authenticity**, HMAC-SHA256 over raw payload bytes matches the signature.
+    1. **Authenticity**, the HMAC over raw payload bytes matches the signature.
+       Pass the value of ``x-nylon-signature-v2`` or of ``x-nylon-signature``.
     2. **Freshness**, the timestamp inside the signed body is within
        ``tolerance_seconds`` of now (default 300s). ``0`` means a tolerance of
        zero seconds (maximum strictness), NOT "off"; pass
@@ -46,22 +55,25 @@ def verify_webhook_signature(input: VerifyWebhookInput) -> bool:
     payload_bytes = _decode_payload(input.payload)
     payload_string = payload_bytes.decode("utf-8", errors="replace")
 
+    # One canonical signature: lowercase hex, byte-for-byte what Nylon Pay
+    # sends. Any other spelling of the same value, uppercase hex in
+    # particular, is rejected rather than normalized. A missing header
+    # arrives here as None and is refused the same way.
+    signature = input.signature
+    if not isinstance(signature, str) or not _LOWERCASE_HEX.fullmatch(signature):
+        return False
+
+    hash_function = _HASH_BY_SIGNATURE_LENGTH.get(len(signature))
+    if hash_function is None:
+        return False
+
     expected = hmac.new(
         input.secret.encode("utf-8"),
         payload_bytes,
-        hashlib.sha256,
+        hash_function,
     ).hexdigest()
 
-    # One canonical signature: lowercase hex, byte-for-byte what Nylon Pay
-    # sends in `x-nylon-signature`. Any other spelling of the same value,
-    # uppercase hex in particular, is rejected rather than normalized, so
-    # there is exactly one accepted form and both SDKs agree on it.
-
-    # Length guard before constant-time comparison
-    if len(input.signature) != len(expected):
-        return False
-
-    if not hmac.compare_digest(input.signature, expected):
+    if not hmac.compare_digest(signature, expected):
         return False
 
     # Signature authentic, now enforce freshness

@@ -54,6 +54,7 @@ SDK_ACTIONS = {
     "list_transactions": "sdk-list-transactions",
     "verify_phone": "sdk-verify-phone",
     "create_invoice": "sdk-create-invoice",
+    "get_metrics": "sdk-get-metrics",
 }
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})

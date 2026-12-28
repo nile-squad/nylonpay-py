@@ -11,6 +11,7 @@ import hashlib
 import threading
 from typing import Any
 
+from .check_credentials import check_credentials
 from .config import (
     DEFAULT_BASE_URL,
     DEFAULT_MAX_POLL_INTERVAL_MS,
@@ -36,14 +37,7 @@ def create_nylon_pay(**kwargs: Any) -> NylonPaySdk:
     ``npk_``, or ``api_secret`` is missing or doesn't start with ``nps_``.
     """
     config = NylonPayConfig(**kwargs)
-    if not config.api_key:
-        raise ValueError("api_key is required")
-    if not config.api_key.startswith("npk_"):
-        raise ValueError('api_key must start with "npk_"')
-    if not config.api_secret:
-        raise ValueError("api_secret is required")
-    if not config.api_secret.startswith("nps_"):
-        raise ValueError('api_secret must start with "nps_"')
+    check_credentials(api_key=config.api_key, api_secret=config.api_secret)
 
     base_url = config.base_url or DEFAULT_BASE_URL
     # Hash the secret so it never sits raw in a dict key; rotating the

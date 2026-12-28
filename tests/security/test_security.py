@@ -1,6 +1,6 @@
 """Canonical security test suite for the nylonpay-py SDK.
 
-Covers S1-S14 — the cryptographic and configuration invariants the SDK
+Covers S1-S22: the cryptographic and configuration invariants the SDK
 must uphold. All tests use mocked transport (``httpx.MockTransport``);
 no network calls are made.
 
@@ -22,6 +22,7 @@ from nylonpay import (
     CollectPaymentInput,
     Customer,
     VerifyWebhookInput,
+    create_nylon_metrics,
     create_nylon_pay,
     verify_webhook_signature,
 )
@@ -45,7 +46,7 @@ SECRET = "nps_test_security_secret_xyz"
 def _webhook_input(
     *,
     payload: bytes,
-    signature: str,
+    signature: str | None,
     secret: str = SECRET,
 ) -> VerifyWebhookInput:
     return VerifyWebhookInput(
@@ -246,6 +247,32 @@ def test_S8_valid_signature_accepted():
     body_bytes, sig = _signed_webhook(body)
     inp = _webhook_input(payload=body_bytes, signature=sig)
     assert verify_webhook_signature(inp) is True
+
+
+def test_S8_longer_signature_accepted_and_held_to_the_same_checks():
+    """`x-nylon-signature-v2`: HMAC-SHA512 over the same body, same secret."""
+    body = {"timestamp": str(int(time.time() * 1000)), "data": "x"}
+    body_bytes, _ = _signed_webhook(body)
+    sig = hmac.new(SECRET.encode(), body_bytes, hashlib.sha512).hexdigest()
+    other = hmac.new(b"wrong_secret", body_bytes, hashlib.sha512).hexdigest()
+
+    def check(payload: bytes, signature: str) -> bool:
+        return verify_webhook_signature(_webhook_input(payload=payload, signature=signature))
+
+    assert check(body_bytes, sig) is True
+    assert check(body_bytes + b" ", sig) is False
+    assert check(body_bytes, other) is False
+    assert check(body_bytes, sig.upper()) is False
+    assert check(body_bytes, sig[:-1]) is False
+    assert check(body_bytes, sig[:64]) is False
+
+
+def test_S8_missing_or_unreadable_header_returns_false():
+    """A framework hands over None for a missing header, and any bytes a sender likes."""
+    body_bytes, _ = _signed_webhook({"timestamp": str(int(time.time() * 1000))})
+    for signature in (None, "", "\u00e9" * 64, "\u00e9" * 128):
+        inp = _webhook_input(payload=body_bytes, signature=signature)
+        assert verify_webhook_signature(inp) is False
 
 
 def test_S8_tampered_body_rejected():
@@ -489,3 +516,71 @@ def test_S14_timestamp_is_signed():
     inp = _webhook_input(payload=body2_bytes, signature=sig1)
     # The signature was over body1 (with stale timestamp), not body2
     assert verify_webhook_signature(inp) is False
+
+
+# S22 - The metrics client is held to the same checks --------------------------
+
+METRICS_DATA = {
+    "readAt": "2026-12-27T09:30:00.000Z",
+    "wallets": [
+        {
+            "country": "UG",
+            "currency": "UGX",
+            "balance": "1250000",
+            "netCollected": "1250000",
+            "netPaidOut": "0",
+            "netWithdrawn": "0",
+            "feesPaid": "0",
+            "averageProcessingTimeMs": {"all": None, "successful": None, "failed": None},
+            "monthlyLimit": None,
+            "accounts": [],
+        }
+    ],
+}
+
+
+def _read_metrics(answer):
+    """Read metrics from a server that answers each request with ``answer(nonce)``."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        data = answer(request.headers["x-nylon-nonce"])
+        return httpx.Response(200, json={"status": True, "message": "OK", "data": data})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        return create_nylon_metrics(
+            api_key="npk_metrics", api_secret=SECRET, http_client=client
+        ).get_metrics()
+
+
+def _signed_metrics(nonce: str, secret: str = SECRET) -> dict:
+    bound = {**METRICS_DATA, "_requestNonce": nonce}
+    return {**bound, "_responseSignature": _sign(bound, secret)}
+
+
+def test_S22_metrics_signed_answer_accepted():
+    result = _read_metrics(_signed_metrics)
+    assert result.is_ok
+    assert result.value.wallets[0].balance == "1250000"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        lambda nonce: {**METRICS_DATA, "_requestNonce": nonce},
+        lambda nonce: _signed_metrics(nonce, "nps_attacker"),
+        lambda _nonce: _signed_metrics("0" * 32),
+    ],
+    ids=["missing signature", "wrong signature", "answer to another request"],
+)
+def test_S22_metrics_untrusted_answer_rejected(answer):
+    result = _read_metrics(answer)
+    assert result.is_err
+    assert parse_error(result.error).reason == "INTERNAL"
+    assert "1250000" not in result.error
+
+
+def test_S22_metrics_no_secret_on_public_surface():
+    secret = "nps_super_secret_do_not_leak"
+    metrics = create_nylon_metrics(api_key="npk_metrics", api_secret=secret)
+    assert secret not in repr(metrics)
+    assert secret not in str(vars(metrics))

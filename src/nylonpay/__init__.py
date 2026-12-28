@@ -22,6 +22,16 @@ Example:
 
 from .config import DEFAULT_BASE_URL, LEGACY_BASE_URL
 from .factory import create_nylon_pay
+from .metrics import create_nylon_metrics
+from .metrics_types import (
+    AccountBalance,
+    AverageProcessingTime,
+    MerchantMetrics,
+    MonthlyLimit,
+    NylonMetrics,
+    NylonMetricsConfig,
+    WalletMetrics,
+)
 from .slang import Err, Ok, Result
 from .transport import SdkException, create_sdk_error, parse_error
 from .types import (
@@ -88,9 +98,11 @@ __all__ = [
     "LEGACY_BASE_URL",
     "SANDBOX_PROMPTS",
     "SANDBOX_TEST_OUTCOMES",
+    "AccountBalance",
     "AfterCollectHook",
     "AfterHookInput",
     "AfterPayoutHook",
+    "AverageProcessingTime",
     "BankDetails",
     "BeforeCollectHook",
     "BeforePayoutHook",
@@ -111,6 +123,10 @@ __all__ = [
     "InvoiceItem",
     "InvoiceResponse",
     "MakePayoutInput",
+    "MerchantMetrics",
+    "MonthlyLimit",
+    "NylonMetrics",
+    "NylonMetricsConfig",
     "NylonPayConfig",
     "NylonPaySdk",
     "Ok",
@@ -139,9 +155,11 @@ __all__ = [
     "UtilityPaymentResponse",
     "VerifyPhoneInput",
     "VerifyWebhookInput",
+    "WalletMetrics",
     "WebhookEventType",
     "WebhookPayload",
     "WebhookTransactionSnapshot",
+    "create_nylon_metrics",
     "create_nylon_pay",
     "create_sdk_error",
     "parse_error",
